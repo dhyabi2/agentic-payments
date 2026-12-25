@@ -12,7 +12,7 @@
  * layer.
  *
  * Supports both `exact` and `upto` Nano schemes.
- * Network identifier: `nano:mainnet` (and `nano:test` where a test network is reachable).
+ * Network identifier: `nano:mainnet` (and `nano:testnet` with an explicit `rpcUrl` for a test node).
  *
  * Reuses the Nano node RPC (any public Nano node, e.g. rainstorm.city/api) as the building block;
  * it never invents a Nano client from scratch.
@@ -41,11 +41,18 @@ import { AgentPaymentError, AgentPaymentErrorCode } from '../../types/errors';
 // Network constants
 // ---------------------------------------------------------------------------
 
-/** CAIP-2-style identifiers for Nano networks. */
+/**
+ * CAIP-2 identifiers for Nano networks, as used by the x402 `exact` scheme on Nano
+ * (`nano:mainnet`, `nano:testnet`). Any other `nano:*` id is refused rather than
+ * treated as mainnet: a Nano block carries no network id, so a payment meant for one
+ * network must never be checked against another network's node.
+ */
 export const NANO_NETWORKS = {
   mainnet: 'nano:mainnet',
-  test: 'nano:test',
+  testnet: 'nano:testnet',
 } as const;
+
+const NANO_NETWORK_IDS: readonly string[] = Object.values(NANO_NETWORKS);
 
 /** XNO raw units per whole Nano (10^30 raw in 1 XNO). */
 export const NANO_RAW_PER_XNO = 10n ** 30n;
@@ -53,17 +60,24 @@ export const NANO_RAW_PER_XNO = 10n ** 30n;
 /** Default Nano node RPC endpoint (public, feeless, no auth). */
 export const NANO_DEFAULT_RPC = 'https://rainstorm.city/api';
 
-/** Resolve a raw network string to a Nano network identifier. */
+/**
+ * Resolve a configured network to its Nano CAIP-2 id. `mainnet` and `testnet` are
+ * accepted as shorthands for configuration; anything else that is not a known Nano id
+ * throws.
+ */
 export function toNanoNetwork(network: string): string {
-  if (network.startsWith('nano:')) return network;
+  if (NANO_NETWORK_IDS.includes(network)) return network;
   if (network === 'mainnet') return NANO_NETWORKS.mainnet;
-  if (network === 'test' || network === 'testnet') return NANO_NETWORKS.test;
-  return network;
+  if (network === 'testnet') return NANO_NETWORKS.testnet;
+  throw new Error(`unsupported Nano network: ${network}`);
 }
 
-/** Whether a network identifier refers to a Nano network. */
+/**
+ * Whether a request's network id is a known Nano network. Only the exact CAIP-2 ids
+ * match: a bare `mainnet` belongs to other adapters too (Stellar maps it to pubnet).
+ */
 export function isNanoNetwork(network: string): boolean {
-  return network.startsWith('nano:') || network === 'mainnet';
+  return NANO_NETWORK_IDS.includes(network);
 }
 
 /** Convert an XNO decimal string (e.g. "0.001") to raw units. */
@@ -272,7 +286,11 @@ export class NanoFacilitatorAdapter {
   constructor(config: NanoFacilitatorConfig = {}) {
     this.rpcUrl = (config.rpcUrl || NANO_DEFAULT_RPC).replace(/\/$/, '');
     assertSafeNanoRpcUrl(this.rpcUrl);
-    this.network = config.network || NANO_NETWORKS.mainnet;
+    this.network = toNanoNetwork(config.network || NANO_NETWORKS.mainnet);
+    if (this.network !== NANO_NETWORKS.mainnet && !config.rpcUrl) {
+      // The default node is a mainnet node; a test network needs its own.
+      throw new Error(`rpcUrl is required for ${this.network}`);
+    }
     this.timeoutMs = config.timeoutMs || 15000;
     this.maxResponseBytes = config.maxResponseBytes || NANO_DEFAULT_MAX_RESPONSE_BYTES;
     this.store = config.store ?? new InMemoryNanoOrderStore();
@@ -322,7 +340,7 @@ export class NanoFacilitatorAdapter {
 
   /** Nano network identifier for the configured network. */
   getNetwork(): string {
-    return toNanoNetwork(this.network);
+    return this.network;
   }
 
   /**
@@ -417,7 +435,9 @@ export class NanoFacilitatorAdapter {
 
   private matchesNetwork(requestNetwork?: string): boolean {
     if (!requestNetwork) return true;
-    return isNanoNetwork(requestNetwork);
+    // Only the network this adapter's node serves: a nano:testnet request is never
+    // checked against a mainnet node, nor the other way round.
+    return requestNetwork === this.network;
   }
 
   /** The order-bound check shared by verify and settle. Returns the canonical block hash. */
@@ -429,7 +449,9 @@ export class NanoFacilitatorAdapter {
     if (!NANO_BLOCK_HASH.test(blockHash)) throw new Error('block hash is not 64 hex digits');
     const orderId = payload?.orderId;
     if (typeof orderId !== 'string' || !orderId) throw new Error('payload has no orderId');
-    if (!this.matchesNetwork(request.network)) throw new Error('not a Nano network');
+    if (!this.matchesNetwork(request.network)) {
+      throw new Error(`network ${request.network} is not this adapter's ${this.network}`);
+    }
 
     const order = await this.store.get(orderId);
     if (!order) throw new Error('unknown order');

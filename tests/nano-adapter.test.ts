@@ -55,8 +55,25 @@ describe('NanoFacilitatorAdapter network handling', () => {
     expect(toNanoNetwork('mainnet')).toBe('nano:mainnet');
   });
 
-  it('recognises the bare mainnet alias', () => {
-    expect(isNanoNetwork('mainnet')).toBe(true);
+  it('takes mainnet/testnet as configuration shorthands only', () => {
+    expect(toNanoNetwork('testnet')).toBe('nano:testnet');
+    expect(toNanoNetwork('nano:testnet')).toBe('nano:testnet');
+    // A bare `mainnet` request is not claimed: the Stellar adapter maps it to pubnet.
+    expect(isNanoNetwork('mainnet')).toBe(false);
+  });
+
+  it('refuses Nano network ids it does not know instead of treating them as mainnet', () => {
+    for (const id of ['nano:live', 'nano:test', 'nano:beta', 'nano:Mainnet', 'nano:', 'nano:1']) {
+      expect(isNanoNetwork(id)).toBe(false);
+      expect(() => toNanoNetwork(id)).toThrow(/unsupported Nano network/);
+    }
+    expect(() => new NanoFacilitatorAdapter({ network: 'nano:live' })).toThrow(/unsupported Nano network/);
+  });
+
+  it('needs its own node for nano:testnet (the default node is mainnet)', () => {
+    expect(() => new NanoFacilitatorAdapter({ network: 'nano:testnet' })).toThrow(/rpcUrl is required/);
+    const t = new NanoFacilitatorAdapter({ network: 'nano:testnet', rpcUrl: 'http://127.0.0.1:17076' });
+    expect(t.getNetwork()).toBe('nano:testnet');
   });
 
   it('rejects a non-Nano network', () => {
@@ -165,6 +182,15 @@ describe('NanoFacilitatorAdapter verify/settle (mocked RPC, order-bound)', () =>
     stub(blockFor(order));
     expect(await adapter.verify(makeReq(order), makeResp(H1, order.orderId))).toBe(true);
     expect(await adapter.verify(makeReq(order), makeResp(H1, order.orderId))).toBe(true);
+  });
+
+  it('refuses a request for another Nano network before asking the node', async () => {
+    const order = await issue();
+    stub(blockFor(order));
+    for (const network of ['nano:testnet', 'nano:live', 'nano:test']) {
+      expect(await adapter.verify(makeReq(order, network), makeResp(H1, order.orderId))).toBe(false);
+    }
+    expect(fetchMock).not.toHaveBeenCalled();
   });
 
   it('reads the amount from the top level of block_info, not from contents', async () => {
