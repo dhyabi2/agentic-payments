@@ -524,11 +524,6 @@ export async function verifyNanoPayment(
   },
   options: { rpcUrl?: string; store: NanoOrderStore },
 ): Promise<{ isValid: boolean; error?: string }> {
-  const adapter = new NanoFacilitatorAdapter({
-    rpcUrl: options.rpcUrl,
-    store: options.store,
-    network: requirements.network,
-  });
   const req: Payment402Request = {
     amount: requirements.maxAmountRequired,
     token: 'XNO',
@@ -539,6 +534,13 @@ export async function verifyNanoPayment(
     original: requirements as any,
   };
   try {
+    // Built inside the try: an unknown network or a test network without its
+    // own node is an invalid payment, reported like any other.
+    const adapter = new NanoFacilitatorAdapter({
+      rpcUrl: options.rpcUrl,
+      store: options.store,
+      network: requirements.network,
+    });
     const isValid = await adapter.verify(req, {
       signature: '',
       nonce: '',

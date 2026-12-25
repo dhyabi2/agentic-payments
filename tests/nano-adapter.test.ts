@@ -359,6 +359,19 @@ describe('NanoFacilitatorAdapter verify/settle (mocked RPC, order-bound)', () =>
     expect((await verifyNanoPayment(H1, requirements, { store })).isValid).toBe(true);
     expect((await verifyNanoPayment(H1, { ...requirements, orderId: 'f'.repeat(32) }, { store })).isValid).toBe(false);
   });
+
+  it('standalone verifyNanoPayment reports an unknown or unserved network as invalid, not a throw', async () => {
+    const store = new InMemoryNanoOrderStore();
+    for (const network of ['nano:live', 'nano:testnet']) {
+      const res = await verifyNanoPayment(
+        'A'.repeat(64),
+        { network, maxAmountRequired: '1', payTo: 'nano_1111111111111111111111111111111111111111111111111111hifc8npp', orderId: 'x' },
+        { store },
+      );
+      expect(res.isValid).toBe(false);
+      expect(res.error).toMatch(/unsupported Nano network|rpcUrl is required/);
+    }
+  });
 });
 
 // --- Standalone helper: buildNanoPaymentRequirements ---

@@ -714,9 +714,11 @@ no second block), so a store that survives restarts and is shared by workers is 
 the replay protection durable. RPC lookups time out, cap the response size and refuse a
 plain-HTTP non-loopback URL.
 
-The `nano:mainnet` identifier follows this package's existing compatibility-alias
-convention for the `stellar:*` adapters; it is an additive rail, not a claim of
-canonical x402 v2 CAIP-2 conformance.
+Network ids are the Nano CAIP-2 ids `nano:mainnet` and `nano:testnet` (the ids used by the
+x402 `exact` scheme on Nano). Any other `nano:*` id is refused, a request must name the
+adapter's own network, and `nano:testnet` needs an explicit `rpcUrl` because the default
+node is a mainnet node. Only the ids follow that scheme: the payload here names a confirmed
+block hash and an order id, it does not carry a signed block for a facilitator to broadcast.
 
 ### Hardened MCP Server
 
