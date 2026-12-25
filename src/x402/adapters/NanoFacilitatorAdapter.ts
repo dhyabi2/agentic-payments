@@ -14,7 +14,7 @@
  * Supports both `exact` and `upto` Nano schemes.
  * Network identifier: `nano:mainnet` (and `nano:test` where a test network is reachable).
  *
- * Reuses the Nano node RPC (rpc.nano.to or any public Nano node) as the building block;
+ * Reuses the Nano node RPC (any public Nano node, e.g. rainstorm.city/api) as the building block;
  * it never invents a Nano client from scratch.
  *
  * A Nano block has no memo: a confirmed send proves that an amount reached an account and
@@ -51,7 +51,7 @@ export const NANO_NETWORKS = {
 export const NANO_RAW_PER_XNO = 10n ** 30n;
 
 /** Default Nano node RPC endpoint (public, feeless, no auth). */
-export const NANO_DEFAULT_RPC = 'https://rpc.nano.to';
+export const NANO_DEFAULT_RPC = 'https://rainstorm.city/api';
 
 /** Resolve a raw network string to a Nano network identifier. */
 export function toNanoNetwork(network: string): string {
@@ -227,7 +227,7 @@ async function readBounded(response: Response, maxBytes: number): Promise<any> {
 // ---------------------------------------------------------------------------
 
 export interface NanoFacilitatorConfig {
-  /** Nano node RPC URL. Default: rpc.nano.to (public, no auth). https, or http on loopback only. */
+  /** Nano node RPC URL. Default: rainstorm.city/api (public, no auth). https, or http on loopback only. */
   rpcUrl?: string;
   /** Nano network. Default: 'nano:mainnet'. */
   network?: string;
